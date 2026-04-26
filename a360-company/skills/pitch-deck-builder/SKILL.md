@@ -95,7 +95,7 @@ Ler antes de executar:
 - `${CLAUDE_SKILL_DIR}/estrutura-20-slides.md` — anatomia dos 20 slides em 5 blocos
 - `${CLAUDE_SKILL_DIR}/brand-style-deck.md` — paleta, tipografia, hexágonos, regras visuais
 - `${CLAUDE_SKILL_DIR}/frameworks-pitch.md` — story arc, 3-act, problema→solução→prova
-- `${CLAUDE_SKILL_DIR}/reveal-template.html` — boilerplate Reveal.js single-file
+- `${CLAUDE_SKILL_DIR}/reveal-template.md` — boilerplate Reveal.js single-file (HTML dentro de code block)
 - `${CLAUDE_SKILL_DIR}/gemini-pipeline.md` — instruções modo gemini
 - `${CLAUDE_SKILL_DIR}/templates/` — 20 .md de roteirização (1 por slide)
 

@@ -89,10 +89,10 @@ Ler antes de executar:
 - `${CLAUDE_SKILL_DIR}/stylescan.md` — protocolo de extração de estilo de URLs
 - `${CLAUDE_SKILL_DIR}/templates.md` — copy templates por bloco
 
-Boilerplates HTML disponíveis:
-- `${CLAUDE_SKILL_DIR}/boilerplate-a360.html`
-- `${CLAUDE_SKILL_DIR}/boilerplate-saas.html`
-- `${CLAUDE_SKILL_DIR}/boilerplate-infoprod.html`
+Boilerplates HTML disponíveis (em arquivos `.md` com HTML dentro de code block):
+- `${CLAUDE_SKILL_DIR}/boilerplate-a360.md` — paleta cinza neutro Accelera 360
+- `${CLAUDE_SKILL_DIR}/boilerplate-saas.md` — paleta indigo/purple SaaS B2B
+- `${CLAUDE_SKILL_DIR}/boilerplate-infoprod.md` — paleta quente infoproduto
 
 ---
 
