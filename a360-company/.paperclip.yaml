@@ -1,0 +1,17 @@
+schema: paperclip/v1
+agents:
+  ceo:
+    adapter:
+      type: claude_local
+  market-researcher:
+    adapter:
+      type: claude_local
+  client-analyst:
+    adapter:
+      type: claude_local
+  content-producer:
+    adapter:
+      type: claude_local
+  commercial-strategist:
+    adapter:
+      type: claude_local

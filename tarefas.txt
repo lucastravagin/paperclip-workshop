@@ -1,0 +1,5 @@
+1 - Instalar o paperclip na sua maquina
+2- Aplicar as melhorias para economia de token do Paperclip
+3- Testar a estrutura de PRojetos do paperclip conctada no github(Cada projeto vai ser um cliente unico), e criar um agente webdesigner que vai criar uma pagina bonita, vai dar checkin, e isso vai ser publicado na hostinger
+
+
