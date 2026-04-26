@@ -1016,11 +1016,37 @@ Generate the slide as a single image. Do NOT include any text outside the slide 
     }
 
     case 'landing-page': {
-      if (!content) {
-        return { type, status: 'skipped', error: 'HTML da landing page não encontrado. Verifique se o lp-builder foi concluído.' };
+      // Tentar múltiplas fontes de HTML da LP
+      let lpHtml = content;
+
+      // Se não veio via comentários/RAG, buscar nos workspaces do Paperclip
+      if (!lpHtml || !validateStandaloneHtml(lpHtml)) {
+        try {
+          const foundHtml = await findLpHtmlInWorkspaces(clientRecordId, jobId);
+          if (foundHtml) {
+            lpHtml = foundHtml;
+            emitEvent({
+              jobId,
+              timestamp: new Date().toISOString(),
+              type: 'step_progress',
+              deliverableType: type,
+              deliverableLabel: label,
+              message: `HTML encontrado no workspace do Paperclip.`,
+            });
+          }
+        } catch (err) {
+          logger.warn('LP_WORKSPACE_SEARCH_FAILED', `Erro ao buscar LP nos workspaces: ${(err as Error).message}`, {
+            service: 'generation',
+            clientRecordId,
+          });
+        }
       }
 
-      if (!validateStandaloneHtml(content)) {
+      if (!lpHtml) {
+        return { type, status: 'skipped', error: 'HTML da landing page não encontrado nos comentários nem nos workspaces. Verifique se o lp-builder foi concluído.' };
+      }
+
+      if (!validateStandaloneHtml(lpHtml)) {
         return { type, status: 'failed', error: 'HTML da landing page não é standalone (faltam tags <html>, <head> ou <body>).' };
       }
 
@@ -1030,12 +1056,12 @@ Generate the slide as a single image. Do NOT include any text outside the slide 
         type: 'step_progress',
         deliverableType: type,
         deliverableLabel: label,
-        message: `Copiando HTML da Landing Page...`,
+        message: `Salvando HTML da Landing Page...`,
       });
 
       const outputPath = path.join(engineOpts.outputDir, fileName);
       fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-      fs.copyFileSync(content, outputPath);
+      fs.writeFileSync(outputPath, lpHtml, 'utf-8');
       const fileSize = fs.statSync(outputPath).size;
 
       return { type, status: 'success', filePath: outputPath, fileSize };
@@ -1044,6 +1070,113 @@ Generate the slide as a single image. Do NOT include any text outside the slide 
     default:
       return { type, status: 'skipped', error: `Tipo de entregável não suportado: ${type}` };
   }
+}
+
+// ---------------------------------------------------------------------------
+// Workspace HTML Finder (for landing pages)
+// ---------------------------------------------------------------------------
+
+/**
+ * Busca arquivos HTML de landing page nos workspaces do Paperclip.
+ * O lp-builder salva o HTML como arquivo no workspace, não como comentário.
+ * Procura em ~/.paperclip/instances/default/workspaces/ por arquivos .html
+ * associados às sub-issues do cliente.
+ */
+async function findLpHtmlInWorkspaces(
+  clientRecordId: string,
+  jobId: string,
+): Promise<string | null> {
+  const db = getDb();
+
+  // Buscar stages do pipeline pra encontrar a sub-issue do lp-builder
+  const stages = await db
+    .select()
+    .from(schema.pipelineStages)
+    .where(eq(schema.pipelineStages.clientRecordId, clientRecordId));
+
+  const lpStage = stages.find((s) => s.skillSlug.includes('lp-builder'));
+  if (!lpStage?.paperclipIssueId) return null;
+
+  // Buscar execution workspaces da issue via API do Paperclip
+  try {
+    const config = loadConfig();
+    const baseUrl = config.paperclipApiUrl.replace(/\/+$/, '');
+    const res = await fetch(`${baseUrl}/issues/${lpStage.paperclipIssueId}/execution-workspaces`);
+
+    if (res.ok) {
+      const workspaces = await res.json() as Array<{ id: string; path?: string; cwd?: string }>;
+
+      for (const ws of workspaces) {
+        const wsPath = ws.path || ws.cwd;
+        if (!wsPath) continue;
+
+        // Procurar arquivos .html no workspace
+        try {
+          const files = fs.readdirSync(wsPath);
+          for (const file of files) {
+            if (!file.endsWith('.html')) continue;
+            const filePath = path.join(wsPath, file);
+            const content = fs.readFileSync(filePath, 'utf-8');
+            if (validateStandaloneHtml(content)) {
+              logger.info('LP_FOUND_IN_WORKSPACE', `LP encontrada: ${filePath}`, {
+                service: 'generation',
+                clientRecordId,
+              });
+              return content;
+            }
+          }
+        } catch {
+          // Workspace inacessível, continuar
+        }
+      }
+    }
+  } catch {
+    // API falhou, tentar path local direto
+  }
+
+  // Fallback: buscar diretamente no diretório de workspaces do Paperclip
+  const paperclipWorkspacesDir = path.join(
+    process.env.HOME || '/tmp',
+    '.paperclip', 'instances', 'default', 'workspaces',
+  );
+
+  if (!fs.existsSync(paperclipWorkspacesDir)) return null;
+
+  try {
+    const workspaceDirs = fs.readdirSync(paperclipWorkspacesDir);
+
+    for (const wsDir of workspaceDirs) {
+      const wsPath = path.join(paperclipWorkspacesDir, wsDir);
+      if (!fs.statSync(wsPath).isDirectory()) continue;
+
+      try {
+        const files = fs.readdirSync(wsPath);
+        for (const file of files) {
+          if (!file.endsWith('.html')) continue;
+          // Verificar se é um HTML standalone (LP)
+          const filePath = path.join(wsPath, file);
+          const stat = fs.statSync(filePath);
+          // Ignorar arquivos muito pequenos (< 1KB) ou muito grandes (> 500KB)
+          if (stat.size < 1024 || stat.size > 512_000) continue;
+
+          const content = fs.readFileSync(filePath, 'utf-8');
+          if (validateStandaloneHtml(content) && content.toLowerCase().includes('tailwind')) {
+            logger.info('LP_FOUND_IN_WORKSPACE_FALLBACK', `LP encontrada via scan: ${filePath}`, {
+              service: 'generation',
+              clientRecordId,
+            });
+            return content;
+          }
+        }
+      } catch {
+        // Skip inaccessible workspace
+      }
+    }
+  } catch {
+    // Skip
+  }
+
+  return null;
 }
 
 // ---------------------------------------------------------------------------
